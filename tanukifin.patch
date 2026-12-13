@@ -2600,10 +2600,10 @@ index 0000000..fee356e
 +</resources>
 diff --git a/app/src/test/java/org/jellyfin/mobile/player/qualityoptions/QualityLimitsTest.kt b/app/src/test/java/org/jellyfin/mobile/player/qualityoptions/QualityLimitsTest.kt
 new file mode 100644
-index 0000000..770f34a
+index 0000000..c072983
 --- /dev/null
 +++ b/app/src/test/java/org/jellyfin/mobile/player/qualityoptions/QualityLimitsTest.kt
-@@ -0,0 +1,72 @@
+@@ -0,0 +1,78 @@
 +package org.jellyfin.mobile.player.qualityoptions
 +
 +import org.jellyfin.sdk.model.api.CodecProfile
@@ -2611,6 +2611,7 @@ index 0000000..770f34a
 +import org.jellyfin.sdk.model.api.DeviceProfile
 +import org.jellyfin.sdk.model.api.DirectPlayProfile
 +import org.jellyfin.sdk.model.api.DlnaProfileType
++import org.jellyfin.sdk.model.api.MediaStreamProtocol
 +import org.jellyfin.sdk.model.api.ProfileCondition
 +import org.jellyfin.sdk.model.api.ProfileConditionType
 +import org.jellyfin.sdk.model.api.ProfileConditionValue
@@ -2629,10 +2630,15 @@ index 0000000..770f34a
 +    )
 +    private val audio = CodecProfile(type = CodecType.AUDIO, codec = "aac", applyConditions = emptyList(), conditions = emptyList())
 +    private val profile = DeviceProfile(
++        containerProfiles = emptyList(),
++        subtitleProfiles = emptyList(),
 +        directPlayProfiles = listOf(
 +            DirectPlayProfile(type = DlnaProfileType.VIDEO, container = "mkv", videoCodec = "hevc,h264"),
 +        ),
-+        transcodingProfiles = listOf(TranscodingProfile(type = DlnaProfileType.VIDEO, videoCodec = "h264")),
++        transcodingProfiles = listOf(TranscodingProfile(
++            type = DlnaProfileType.VIDEO, container = "ts", videoCodec = "h264", audioCodec = "aac",
++            protocol = MediaStreamProtocol.HLS, conditions = emptyList(),
++        )),
 +        codecProfiles = listOf(
 +            CodecProfile(type = CodecType.VIDEO, codec = "hevc", container = "mkv", applyConditions = emptyList(), conditions = listOf(hardwareLimit)),
 +            audio,
