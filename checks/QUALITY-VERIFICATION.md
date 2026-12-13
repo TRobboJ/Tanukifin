@@ -32,3 +32,20 @@ Device acceptance remains required after a separately approved manual release:
 select 720p/6 Mbps, confirm the server's actual output dimensions, replay the same
 problem scenes in both titles, and check sustained encoding speed and buffering.
 Audio diagnosis is deferred at the user's request. No installed app was changed.
+
+
+Actual HLS delivery follow-up
+----------------------------
+Two short diagnostic streams on Jellyfin 12.4.0 returned actual 1280x720 H.264
+video with AAC 5.1 audio for both titles. Hail Mary's first/second 3-second segments
+arrived in 4.27/0.32 seconds. Moana's arrived in 23.01/1.33 seconds; its running
+encoder reached about 4x realtime. This separates a measured initial wait from
+steady-state encoding speed. Each diagnostic used unique device/play-session IDs
+and was stopped through the scoped encoding cleanup endpoint. Existing Fire TV
+playback was unaffected. These are server-side tests, not device acceptance.
+
+The native data source previously inherited Media3 1.8.0's 8-second read timeout.
+Set that read timeout to 30 seconds so the measured transcode startup can finish
+without a premature network error. The connection timeout and retry policy stay
+unchanged. The actual reported pauses still need correlation with Fire TV logs;
+this is an evidence-based tolerance improvement, not a proven complete fix.

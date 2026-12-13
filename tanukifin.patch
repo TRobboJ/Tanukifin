@@ -621,6 +621,20 @@ index e655ecb..fdb6cf9 100644
      override fun onUserLeaveHint() {
          super.onUserLeaveHint()
          for (fragment in supportFragmentManager.fragments) {
+diff --git a/app/src/main/java/org/jellyfin/mobile/app/AppModule.kt b/app/src/main/java/org/jellyfin/mobile/app/AppModule.kt
+index 6b6ab6c..5f65bfb 100644
+--- a/app/src/main/java/org/jellyfin/mobile/app/AppModule.kt
++++ b/app/src/main/java/org/jellyfin/mobile/app/AppModule.kt
+@@ -117,6 +117,9 @@ val applicationModule = module {
+ 
+         val baseDataSourceFactory = DefaultHttpDataSource.Factory().apply {
+             setUserAgent(Util.getUserAgent(context, Constants.APP_INFO_NAME))
++            // A newly transcoded HLS segment can take longer than the 8s default
++            // while FFmpeg probes the source and starts encoding. Keep waits bounded.
++            setReadTimeoutMs(30_000)
+         }
+ 
+         val dataSourceFactory = DefaultDataSource.Factory(context, baseDataSourceFactory)
 diff --git a/app/src/main/java/org/jellyfin/mobile/app/AppPreferences.kt b/app/src/main/java/org/jellyfin/mobile/app/AppPreferences.kt
 index 0f33bc1..6694ec4 100644
 --- a/app/src/main/java/org/jellyfin/mobile/app/AppPreferences.kt
