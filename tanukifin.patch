@@ -854,7 +854,7 @@ index cbe8e14..f0b21d2 100644
      object Stop : PlayerEvent()
 diff --git a/app/src/main/java/org/jellyfin/mobile/player/qualityoptions/QualityLimits.kt b/app/src/main/java/org/jellyfin/mobile/player/qualityoptions/QualityLimits.kt
 new file mode 100644
-index 0000000..02458f0
+index 0000000..d03a47f
 --- /dev/null
 +++ b/app/src/main/java/org/jellyfin/mobile/player/qualityoptions/QualityLimits.kt
 @@ -0,0 +1,45 @@
@@ -900,7 +900,7 @@ index 0000000..02458f0
 +        transcodingProfiles.orEmpty().mapNotNull { it.videoCodec })
 +        .flatMap { it.split(',') }.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
 +    return copy(codecProfiles = profiles + codecs.map { codec ->
-+        CodecProfile(type = CodecType.VIDEO, codec = codec, conditions = limits)
++        CodecProfile(type = CodecType.VIDEO, codec = codec, applyConditions = emptyList(), conditions = limits)
 +    })
 +}
 diff --git a/app/src/main/java/org/jellyfin/mobile/player/qualityoptions/QualityOption.kt b/app/src/main/java/org/jellyfin/mobile/player/qualityoptions/QualityOption.kt
@@ -2600,7 +2600,7 @@ index 0000000..fee356e
 +</resources>
 diff --git a/app/src/test/java/org/jellyfin/mobile/player/qualityoptions/QualityLimitsTest.kt b/app/src/test/java/org/jellyfin/mobile/player/qualityoptions/QualityLimitsTest.kt
 new file mode 100644
-index 0000000..2237394
+index 0000000..770f34a
 --- /dev/null
 +++ b/app/src/test/java/org/jellyfin/mobile/player/qualityoptions/QualityLimitsTest.kt
 @@ -0,0 +1,72 @@
@@ -2627,14 +2627,14 @@ index 0000000..2237394
 +        value = "1024",
 +        isRequired = true,
 +    )
-+    private val audio = CodecProfile(type = CodecType.AUDIO, codec = "aac")
++    private val audio = CodecProfile(type = CodecType.AUDIO, codec = "aac", applyConditions = emptyList(), conditions = emptyList())
 +    private val profile = DeviceProfile(
 +        directPlayProfiles = listOf(
 +            DirectPlayProfile(type = DlnaProfileType.VIDEO, container = "mkv", videoCodec = "hevc,h264"),
 +        ),
 +        transcodingProfiles = listOf(TranscodingProfile(type = DlnaProfileType.VIDEO, videoCodec = "h264")),
 +        codecProfiles = listOf(
-+            CodecProfile(type = CodecType.VIDEO, codec = "hevc", container = "mkv", conditions = listOf(hardwareLimit)),
++            CodecProfile(type = CodecType.VIDEO, codec = "hevc", container = "mkv", applyConditions = emptyList(), conditions = listOf(hardwareLimit)),
 +            audio,
 +        ),
 +    )
