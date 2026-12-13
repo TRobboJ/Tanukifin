@@ -37,6 +37,9 @@ jobs:
           java -cp .build/policy-tests org.jellyfin.mobile.webapp.ServerOriginTest
           node checks/bridge.test.cjs upstream
           python3 -m unittest discover -s checks -p 'test_*.py'
+      - name: Test native quality negotiation
+        working-directory: upstream
+        run: bash ./gradlew --no-daemon :app:testLibreDebugUnitTest --tests "org.jellyfin.mobile.player.qualityoptions.QualityLimitsTest"
       - name: Build unsigned release APK
         run: python3 scripts/build.py
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7

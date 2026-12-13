@@ -1,5 +1,5 @@
 diff --git a/app/build.gradle.kts b/app/build.gradle.kts
-index 396dbe2..ca553de 100644
+index 396dbe2..09ebe56 100644
 --- a/app/build.gradle.kts
 +++ b/app/build.gradle.kts
 @@ -31,6 +31,8 @@ android {
@@ -20,6 +20,15 @@ index 396dbe2..ca553de 100644
  
  dependencies {
      val proprietaryImplementation by configurations
+@@ -201,7 +203,7 @@ tasks {
+ 
+     // Testing
+     withType<Test> {
+-        useJUnit()
++        useJUnitPlatform()
+         testLogging {
+             events(
+                 org.gradle.api.tasks.testing.logging.TestLogEvent.FAILED,
 diff --git a/app/src/main/AndroidManifest.xml b/app/src/main/AndroidManifest.xml
 index 6ebe9a6..13c4ce5 100644
 --- a/app/src/main/AndroidManifest.xml
@@ -843,6 +852,145 @@ index cbe8e14..f0b21d2 100644
      object Pause : PlayerEvent()
      object Resume : PlayerEvent()
      object Stop : PlayerEvent()
+diff --git a/app/src/main/java/org/jellyfin/mobile/player/qualityoptions/QualityLimits.kt b/app/src/main/java/org/jellyfin/mobile/player/qualityoptions/QualityLimits.kt
+new file mode 100644
+index 0000000..02458f0
+--- /dev/null
++++ b/app/src/main/java/org/jellyfin/mobile/player/qualityoptions/QualityLimits.kt
+@@ -0,0 +1,45 @@
++package org.jellyfin.mobile.player.qualityoptions
++
++import org.jellyfin.sdk.model.api.CodecProfile
++import org.jellyfin.sdk.model.api.CodecType
++import org.jellyfin.sdk.model.api.DeviceProfile
++import org.jellyfin.sdk.model.api.ProfileCondition
++import org.jellyfin.sdk.model.api.ProfileConditionType
++import org.jellyfin.sdk.model.api.ProfileConditionValue
++
++/** Keep the negotiated resolution within the box advertised by the native quality menu. */
++fun DeviceProfile.withQualityLimit(bitrate: Int?): DeviceProfile {
++    // Auto and custom bitrate preferences retain their existing server negotiation.
++    val option = QualityOption.presets.firstOrNull { it.bitrate == bitrate && it.maxHeight > 0 } ?: return this
++    val width = ((option.maxHeight * 16 / 9 + 1) / 2) * 2
++    val limits = listOf(
++        ProfileCondition(
++            condition = ProfileConditionType.LESS_THAN_EQUAL,
++            property = ProfileConditionValue.WIDTH,
++            value = width.toString(),
++            isRequired = true,
++        ),
++        ProfileCondition(
++            condition = ProfileConditionType.LESS_THAN_EQUAL,
++            property = ProfileConditionValue.HEIGHT,
++            value = option.maxHeight.toString(),
++            isRequired = true,
++        ),
++    )
++    // Preserve hardware/profile restrictions, including any stricter size conditions.
++    val profiles = codecProfiles.orEmpty().map { profile ->
++        if (profile.type == CodecType.VIDEO) {
++            profile.copy(conditions = profile.conditions.orEmpty() + limits)
++        } else {
++            profile
++        }
++    }
++    // Some supported codecs have no profile restrictions at all. Include those and
++    // transcoding output codecs so the server also places MaxWidth/MaxHeight on HLS.
++    val codecs = (directPlayProfiles.orEmpty().mapNotNull { it.videoCodec } +
++        transcodingProfiles.orEmpty().mapNotNull { it.videoCodec })
++        .flatMap { it.split(',') }.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
++    return copy(codecProfiles = profiles + codecs.map { codec ->
++        CodecProfile(type = CodecType.VIDEO, codec = codec, conditions = limits)
++    })
++}
+diff --git a/app/src/main/java/org/jellyfin/mobile/player/qualityoptions/QualityOption.kt b/app/src/main/java/org/jellyfin/mobile/player/qualityoptions/QualityOption.kt
+index 77fbd3a..25f89ec 100644
+--- a/app/src/main/java/org/jellyfin/mobile/player/qualityoptions/QualityOption.kt
++++ b/app/src/main/java/org/jellyfin/mobile/player/qualityoptions/QualityOption.kt
+@@ -3,4 +3,24 @@ package org.jellyfin.mobile.player.qualityoptions
+ data class QualityOption(
+     val maxHeight: Int,
+     val bitrate: Int,
+-)
++) {
++    companion object {
++        val presets = listOf(
++            QualityOption(maxHeight = 2160, bitrate = 120000000),
++            QualityOption(maxHeight = 2160, bitrate = 80000000),
++            QualityOption(maxHeight = 1080, bitrate = 60000000),
++            QualityOption(maxHeight = 1080, bitrate = 40000000),
++            QualityOption(maxHeight = 1080, bitrate = 20000000),
++            QualityOption(maxHeight = 1080, bitrate = 15000000),
++            QualityOption(maxHeight = 1080, bitrate = 10000000),
++            QualityOption(maxHeight = 720, bitrate = 8000000),
++            QualityOption(maxHeight = 720, bitrate = 6000000),
++            QualityOption(maxHeight = 720, bitrate = 4000000),
++            QualityOption(maxHeight = 480, bitrate = 3000000),
++            QualityOption(maxHeight = 480, bitrate = 1500000),
++            QualityOption(maxHeight = 480, bitrate = 720000),
++            QualityOption(maxHeight = 360, bitrate = 420000),
++            QualityOption(maxHeight = 0, bitrate = 0), // auto
++        )
++    }
++}
+diff --git a/app/src/main/java/org/jellyfin/mobile/player/qualityoptions/QualityOptionsProvider.kt b/app/src/main/java/org/jellyfin/mobile/player/qualityoptions/QualityOptionsProvider.kt
+index 4f3d9cb..8b30f4e 100644
+--- a/app/src/main/java/org/jellyfin/mobile/player/qualityoptions/QualityOptionsProvider.kt
++++ b/app/src/main/java/org/jellyfin/mobile/player/qualityoptions/QualityOptionsProvider.kt
+@@ -5,23 +5,7 @@ import org.jellyfin.mobile.utils.Constants
+ 
+ class QualityOptionsProvider {
+ 
+-    private val defaultQualityOptions = listOf(
+-        QualityOption(maxHeight = 2160, bitrate = 120000000),
+-        QualityOption(maxHeight = 2160, bitrate = 80000000),
+-        QualityOption(maxHeight = 1080, bitrate = 60000000),
+-        QualityOption(maxHeight = 1080, bitrate = 40000000),
+-        QualityOption(maxHeight = 1080, bitrate = 20000000),
+-        QualityOption(maxHeight = 1080, bitrate = 15000000),
+-        QualityOption(maxHeight = 1080, bitrate = 10000000),
+-        QualityOption(maxHeight = 720, bitrate = 8000000),
+-        QualityOption(maxHeight = 720, bitrate = 6000000),
+-        QualityOption(maxHeight = 720, bitrate = 4000000),
+-        QualityOption(maxHeight = 480, bitrate = 3000000),
+-        QualityOption(maxHeight = 480, bitrate = 1500000),
+-        QualityOption(maxHeight = 480, bitrate = 720000),
+-        QualityOption(maxHeight = 360, bitrate = 420000),
+-        QualityOption(maxHeight = 0, bitrate = 0), // auto
+-    )
++
+ 
+     @Suppress("MagicNumber")
+     fun getApplicableQualityOptions(videoWidth: Int, videoHeight: Int): List<QualityOption> {
+@@ -41,6 +25,6 @@ class QualityOptionsProvider {
+             else -> 360
+         }
+ 
+-        return defaultQualityOptions.takeLastWhile { option -> option.maxHeight <= maxAllowedHeight }
++        return QualityOption.presets.takeLastWhile { option -> option.maxHeight <= maxAllowedHeight }
+     }
+ }
+diff --git a/app/src/main/java/org/jellyfin/mobile/player/queue/QueueManager.kt b/app/src/main/java/org/jellyfin/mobile/player/queue/QueueManager.kt
+index c844380..f1f2735 100644
+--- a/app/src/main/java/org/jellyfin/mobile/player/queue/QueueManager.kt
++++ b/app/src/main/java/org/jellyfin/mobile/player/queue/QueueManager.kt
+@@ -16,6 +16,7 @@ import org.jellyfin.mobile.downloads.DownloadFileType
+ import org.jellyfin.mobile.player.PlayerException
+ import org.jellyfin.mobile.player.PlayerViewModel
+ import org.jellyfin.mobile.player.deviceprofile.DeviceProfileBuilder
++import org.jellyfin.mobile.player.qualityoptions.withQualityLimit
+ import org.jellyfin.mobile.player.interaction.PlayOptions
+ import org.jellyfin.mobile.player.interaction.PlayerWebPreferences
+ import org.jellyfin.mobile.player.source.ExternalSubtitleStream
+@@ -166,7 +167,7 @@ class QueueManager(
+         mediaSourceResolver.resolveMediaSource(
+             itemId = itemId,
+             mediaSourceId = mediaSourceId,
+-            deviceProfile = deviceProfile,
++            deviceProfile = deviceProfile.withQualityLimit(maxStreamingBitrate),
+             maxStreamingBitrate = maxStreamingBitrate,
+             startTime = startTime,
+             audioStreamIndex = audioStreamIndex,
 diff --git a/app/src/main/java/org/jellyfin/mobile/player/ui/PlayerFragment.kt b/app/src/main/java/org/jellyfin/mobile/player/ui/PlayerFragment.kt
 index c307fd6..448bae5 100644
 --- a/app/src/main/java/org/jellyfin/mobile/player/ui/PlayerFragment.kt
@@ -2450,6 +2598,84 @@ index 0000000..fee356e
 +    </style>
 +    <string name="tv_player_ends_at" translatable="false">Ends at %1$s</string>
 +</resources>
+diff --git a/app/src/test/java/org/jellyfin/mobile/player/qualityoptions/QualityLimitsTest.kt b/app/src/test/java/org/jellyfin/mobile/player/qualityoptions/QualityLimitsTest.kt
+new file mode 100644
+index 0000000..2237394
+--- /dev/null
++++ b/app/src/test/java/org/jellyfin/mobile/player/qualityoptions/QualityLimitsTest.kt
+@@ -0,0 +1,72 @@
++package org.jellyfin.mobile.player.qualityoptions
++
++import org.jellyfin.sdk.model.api.CodecProfile
++import org.jellyfin.sdk.model.api.CodecType
++import org.jellyfin.sdk.model.api.DeviceProfile
++import org.jellyfin.sdk.model.api.DirectPlayProfile
++import org.jellyfin.sdk.model.api.DlnaProfileType
++import org.jellyfin.sdk.model.api.ProfileCondition
++import org.jellyfin.sdk.model.api.ProfileConditionType
++import org.jellyfin.sdk.model.api.ProfileConditionValue
++import org.jellyfin.sdk.model.api.TranscodingProfile
++import org.junit.jupiter.api.Assertions.assertEquals
++import org.junit.jupiter.api.Assertions.assertSame
++import org.junit.jupiter.api.Assertions.assertTrue
++import org.junit.jupiter.api.Test
++
++class QualityLimitsTest {
++    private val hardwareLimit = ProfileCondition(
++        condition = ProfileConditionType.LESS_THAN_EQUAL,
++        property = ProfileConditionValue.WIDTH,
++        value = "1024",
++        isRequired = true,
++    )
++    private val audio = CodecProfile(type = CodecType.AUDIO, codec = "aac")
++    private val profile = DeviceProfile(
++        directPlayProfiles = listOf(
++            DirectPlayProfile(type = DlnaProfileType.VIDEO, container = "mkv", videoCodec = "hevc,h264"),
++        ),
++        transcodingProfiles = listOf(TranscodingProfile(type = DlnaProfileType.VIDEO, videoCodec = "h264")),
++        codecProfiles = listOf(
++            CodecProfile(type = CodecType.VIDEO, codec = "hevc", container = "mkv", conditions = listOf(hardwareLimit)),
++            audio,
++        ),
++    )
++
++    @Test
++    fun `720p caps direct play and transcoding output without dropping hardware or audio restrictions`() {
++        val limited = profile.withQualityLimit(6000000)
++        val videos = limited.codecProfiles.orEmpty().filter { it.type == CodecType.VIDEO }
++        assertTrue(videos.any { it.codec == "h264" && it.container == null })
++        assertTrue(videos.any { it.codec == "hevc" && it.container == null })
++        for (video in videos) {
++            assertTrue(video.conditions.orEmpty().any { it.property == ProfileConditionValue.WIDTH && it.value == "1280" && it.isRequired == true })
++            assertTrue(video.conditions.orEmpty().any { it.property == ProfileConditionValue.HEIGHT && it.value == "720" && it.isRequired == true })
++        }
++        assertTrue(videos.first().conditions.orEmpty().contains(hardwareLimit))
++        assertEquals(audio, limited.codecProfiles.orEmpty().first { it.type == CodecType.AUDIO })
++        assertEquals(listOf(hardwareLimit), profile.codecProfiles.orEmpty().first().conditions)
++        assertEquals(profile.directPlayProfiles, limited.directPlayProfiles)
++        assertEquals(profile.transcodingProfiles, limited.transcodingProfiles)
++    }
++
++    @Test
++    fun `all presets apply advertised height and even width`() {
++        for (option in QualityOption.presets.filter { it.maxHeight > 0 }) {
++            val limits = profile.withQualityLimit(option.bitrate).codecProfiles.orEmpty().last().conditions.orEmpty()
++            assertEquals(option.maxHeight.toString(), limits.first { it.property == ProfileConditionValue.HEIGHT }.value)
++            val width = limits.first { it.property == ProfileConditionValue.WIDTH }.value!!.toInt()
++            assertEquals(0, width % 2)
++            assertTrue(width >= option.maxHeight * 16 / 9)
++        }
++    }
++
++    @Test
++    fun `auto custom and switching back do not retain old caps`() {
++        for (bitrate in listOf(null, 0, -1, 1234567)) assertSame(profile, profile.withQualityLimit(bitrate))
++        profile.withQualityLimit(6000000)
++        assertSame(profile, profile.withQualityLimit(null))
++        assertTrue(profile.withQualityLimit(20000000).codecProfiles.orEmpty().last().conditions.orEmpty()
++            .any { it.property == ProfileConditionValue.HEIGHT && it.value == "1080" })
++    }
++}
 diff --git a/build.gradle.kts b/build.gradle.kts
 index aa3e247..994e9f7 100644
 --- a/build.gradle.kts
